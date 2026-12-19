@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<title>Трекер · Журнал мастей</title>
+<style>
+  :root {
+    --bg: #0a0d12;
+    --bg2: #0f131a;
+    --card: #121821;
+    --card2: #1a2230;
+    --border: #1f2a3a;
+    --text: #e6edf6;
+    --muted: #6b7a90;
+    --accent: #5b7cfa;
+    --accent2: #3b5bdb;
+    --ok: #2ecc71;
+    --fail: #e74c3c;
+    --warn: #f39c12;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --nav-height: 64px;
+    --action-height: 68px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none;
+  }
+  body { display: flex; flex-direction: column; }
+
+  /* Верхняя шапка */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px;
+    padding-top: max(14px, env(safe-area-inset-top));
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-icon {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(145deg, #1a2230, #101620);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+  }
+  .brand-text h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -.2px; }
+  .brand-text .sub { font-size: 10px; color: var(--muted); letter-spacing: 1.2px; text-transform: uppercase; margin-top: 2px; }
+  .insert-btn {
+    background: var(--accent2); color: #fff; border: none;
+    padding: 10px 14px; border-radius: 10px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+    box-shadow: 0 4px 14px rgba(59,91,219,.35);
+  }
+  .insert-btn:active { transform: scale(.97); }
+
+  .screen {
+    flex: 1; overflow-y: auto;
+    padding: 16px 16px calc(var(--nav-height) + var(--action-height) + var(--safe-bottom) + 16px);
+    display: none;
+  }
+  .screen.active { display: block; }
+
+  /* Заголовок экрана */
+  .page-label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 10px; color: var(--muted); letter-spacing: 1.4px;
+    text-transform: uppercase; margin-bottom: 8px;
+  }
+  .page-label::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent);
+  }
+  .page-title { font-size: 32px; font-weight: 800; margin: 0 0 6px; letter-spacing: -.5px; }
+  .page-desc { font-size: 14px; color: var(--muted); margin: 0 0 18px; line-height: 1.4; }
+
+  /* Карточка «Сводка дня» */
+  .summary-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; margin-bottom: 14px;
+  }
+  .summary-label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 10px; color: var(--muted); letter-spacing: 1.2px;
+    text-transform: uppercase; margin-bottom: 10px;
+  }
+  .summary-label::before {
+    content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent);
+  }
+  .progress-row { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .progress-label { font-size: 15px; color: var(--muted); }
+  .progress-val { font-size: 30px; font-weight: 800; color: var(--accent); letter-spacing: -.5px; }
+  .progress-line {
+    height: 8px; background: var(--card2); border-radius: 4px;
+    margin-bottom: 10px; overflow: hidden;
+  }
+  .progress-line .fill {
+    height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent));
+    border-radius: 4px; transition: width .3s;
+  }
+  .summary-note { font-size: 12px; color: var(--muted); }
+
+  /* Три плитки */
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .tile {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px 10px;
+  }
+  .tile .t-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 4px; }
+  .tile .t-val { font-size: 26px; font-weight: 800; letter-spacing: -.5px; line-height: 1; }
+  .tile.ok .t-val { color: var(--ok); }
+  .tile.fail .t-val { color: var(--fail); }
+  .tile.none .t-val { color: var(--muted); }
+  .tile.ok .t-label { color: color-mix(in srgb, var(--ok) 85%, var(--muted)); }
+  .tile.fail .t-label { color: color-mix(in srgb, var(--fail) 85%, var(--muted)); }
+
+  /* Блок «Список записей» */
+  .list-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; margin-bottom: 14px;
+  }
+  .list-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
+  .list-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+  .list-head .list-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .list-count {
+    font-size: 11px; color: var(--muted); background: var(--card2);
+    padding: 4px 10px; border-radius: 20px; white-space: nowrap;
+  }
+
+  .list { display: grid; gap: 8px; }
+  .item { position: relative; overflow: hidden; border-radius: 12px; }
+  .item-inner {
+    display: flex; align-items: stretch;
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+    transition: transform .2s, border-color .15s, box-shadow .15s;
+    touch-action: pan-y;
+  }
+  .item.swiped .item-inner { transform: translateX(-80px); }
+  .item .delete-bg {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 80px;
+    background: var(--fail); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600;
+  }
+  .item .content {
+    flex: 1; display: flex; align-items: center; gap: 12px;
+    padding: 12px 10px 12px 14px; min-width: 0; cursor: pointer;
+  }
+  .num { font-family: ui-monospace, monospace; font-weight: 700; font-size: 17px; min-width: 54px; }
+  .suit { font-size: 22px; }
+
+  .item.active .item-inner {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent),
+                0 4px 16px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+  .item.active .content::before {
+    content: "👈"; font-size: 13px; margin-right: -4px;
+  }
+
+  .half {
+    width: 52px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; cursor: pointer; user-select: none;
+    border-left: 1px solid var(--border);
+    transition: background .15s;
+  }
+  .half.ok { color: var(--ok); }
+  .half.fail { color: var(--fail); }
+  .half:active { background: var(--card2); }
+
+  .item.ok .item-inner { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--bg2)); }
+  .item.ok .half.ok { background: var(--ok); color: #fff; }
+  .item.fail .item-inner { border-color: var(--fail); background: color-mix(in srgb, var(--fail) 12%, var(--bg2)); }
+  .item.fail .half.fail { background: var(--fail); color: #fff; }
+
+  /* Панель действий */
+  .action-bar {
+    position: fixed; left: 0; right: 0;
+    bottom: calc(var(--nav-height) + var(--safe-bottom));
+    height: var(--action-height);
+    background: var(--card); border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; z-index: 90;
+  }
+  .action-bar .selected-label {
+    flex: 0 0 auto; font-size: 12px; color: var(--muted);
+    line-height: 1.3; max-width: 88px;
+  }
+  .action-bar .selected-label strong { color: var(--text); font-size: 14px; display: block; }
+  .action-btn {
+    flex: 1; height: 52px; border-radius: 12px;
+    border: none; font-size: 15px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .action-btn.ok { background: var(--ok); color: #fff; }
+  .action-btn.fail { background: var(--fail); color: #fff; }
+  .action-btn:disabled { background: var(--card2); color: var(--muted); cursor: default; opacity: .5; }
+  .action-btn:active:not(:disabled) { filter: brightness(1.1); }
+
+  /* Нижняя навигация */
+  .bottom-nav {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    height: calc(var(--nav-height) + var(--safe-bottom));
+    padding-bottom: var(--safe-bottom);
+    background: var(--card); border-top: 1px solid var(--border);
+    display: flex; z-index: 100;
+  }
+  .bottom-nav button {
+    flex: 1; background: none; border: none; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; font-size: 11px; cursor: pointer; padding: 0;
+  }
+  .bottom-nav button.active { color: var(--accent); }
+  .bottom-nav .nav-icon { font-size: 20px; }
+
+  /* История */
+  .day-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px; margin-bottom: 10px; cursor: pointer;
+  }
+  .day-card:active { background: var(--card2); }
+  .day-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .day-card .date { font-weight: 700; font-size: 16px; }
+  .day-card .pct-badge {
+    font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px;
+    background: var(--card2); color: var(--muted);
+  }
+  .day-card .pct-badge.high { background: color-mix(in srgb, var(--ok) 22%, var(--card2)); color: var(--ok); }
+  .day-card .pct-badge.low { background: color-mix(in srgb, var(--fail) 22%, var(--card2)); color: var(--fail); }
+  .day-card .mini-stats { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .day-card .mini-stats .ok { color: var(--ok); font-weight: 600; }
+  .day-card .mini-stats .fail { color: var(--fail); font-weight: 600; }
+  .day-card .day-bar { height: 4px; background: var(--card2); border-radius: 2px; overflow: hidden; display: flex; }
+  .day-card .day-bar .seg-ok { background: var(--ok); }
+  .day-card .day-bar .seg-fail { background: var(--fail); }
+
+  .detail-back {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+    color: var(--accent); font-size: 14px; cursor: pointer;
+    background: none; border: none; padding: 0;
+  }
+
+  /* Статистика */
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; margin-bottom: 12px;
+  }
+  .stat-card h3 { margin: 0 0 12px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+  .big-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .big-num { text-align: center; padding: 12px 4px; background: var(--bg2); border-radius: 12px; }
+  .big-num .val { font-size: 22px; font-weight: 800; }
+  .big-num .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .big-num .val.ok { color: var(--ok); }
+  .big-num .val.fail { color: var(--fail); }
+
+  .suit-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .suit-row:last-child { border-bottom: none; }
+  .suit-row .s { font-size: 22px; width: 30px; }
+  .suit-row .info { flex: 1; }
+  .suit-row .bar { height: 6px; background: var(--card2); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .suit-row .bar-fill { height: 100%; background: var(--ok); border-radius: 3px; }
+  .suit-row .pct { font-size: 12px; color: var(--muted); width: 42px; text-align: right; }
+
+  .day-row {
+    display: grid; grid-template-columns: 1fr auto auto auto;
+    gap: 10px; padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px; align-items: center;
+  }
+  .day-row:last-child { border-bottom: none; }
+  .day-row .d-date { font-weight: 600; font-size: 13px; }
+  .day-row .d-cnt { color: var(--muted); min-width: 30px; text-align: right; }
+  .day-row .d-cnt.ok { color: var(--ok); font-weight: 600; }
+  .day-row .d-cnt.fail { color: var(--fail); font-weight: 600; }
+  .day-row .d-pct {
+    font-weight: 700; min-width: 46px; text-align: right;
+    padding: 2px 8px; border-radius: 12px;
+    background: var(--card2); color: var(--muted);
+  }
+  .day-row .d-pct.high { background: color-mix(in srgb, var(--ok) 22%, var(--card2)); color: var(--ok); }
+  .day-row .d-pct.low { background: color-mix(in srgb, var(--fail) 22%, var(--card2)); color: var(--fail); }
+
+  .empty { text-align: center; padding: 32px 20px; color: var(--muted); font-size: 14px; }
+
+  /* Модалка */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,.65);
+    z-index: 200; display: none; align-items: flex-end;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--bg); width: 100%; border-radius: 20px 20px 0 0;
+    padding: 16px 16px calc(16px + var(--safe-bottom));
+    max-height: 85vh; overflow-y: auto;
+    border-top: 1px solid var(--border);
+  }
+  .modal h2 { margin: 0 0 12px; font-size: 17px; }
+  .modal textarea {
+    width: 100%; min-height: 140px; background: var(--card);
+    color: var(--text); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px;
+    font-family: ui-monospace, Menlo, monospace; font-size: 13px; resize: vertical;
+  }
+  .modal .btn {
+    width: 100%; height: 48px; border-radius: 12px;
+    background: var(--accent2); color: #fff; border: none;
+    font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 10px;
+  }
+  .modal .btn.secondary { background: var(--card2); color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- ВЕРХНЯЯ ШАПКА -->
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-icon">♠</div>
+    <div class="brand-text">
+      <h1>Трекер</h1>
+      <div class="sub">Журнал мастей</div>
+    </div>
+  </div>
+  <button class="insert-btn" onclick="openPasteModal()">+ Вставить список</button>
+</div>
+
+<!-- СЕГОДНЯ -->
+<div class="screen active" id="screen-today">
+  <div class="page-label">Рабочий журнал</div>
+  <h1 class="page-title">Сегодня</h1>
+  <p class="page-desc">Отмечайте, что зашло, и следите за прогрессом.</p>
+
+  <div class="summary-card">
+    <div class="summary-label">Сводка дня</div>
+    <div class="progress-row">
+      <span class="progress-label">Прогресс</span>
+      <span class="progress-val" id="progressVal">0%</span>
+    </div>
+    <div class="progress-line"><div class="fill" id="progressFill"></div></div>
+    <div class="summary-note" id="summaryNote">Нет записей для отметки</div>
+  </div>
+
+  <div class="tiles">
+    <div class="tile ok"><div class="t-label">✓ Зашло</div><div class="t-val" id="tileOk">0</div></div>
+    <div class="tile fail"><div class="t-label">✕ Не зашло</div><div class="t-val" id="tileFail">0</div></div>
+    <div class="tile none"><div class="t-label">⬜ Не отмечено</div><div class="t-val" id="tileNone">0</div></div>
+  </div>
+
+  <div class="list-card">
+    <div class="list-head">
+      <div>
+        <h3>Список записей</h3>
+        <div class="list-sub">Номера, масти и результаты</div>
+      </div>
+      <div class="list-count" id="listCount">0 записей</div>
+    </div>
+    <div class="list" id="todayList"></div>
+  </div>
+</div>
+
+<!-- ИСТОРИЯ -->
+<div class="screen" id="screen-history">
+  <div class="page-label">Архив</div>
+  <h1 class="page-title">История</h1>
+  <p class="page-desc">Все дни с сохранёнными результатами.</p>
+  <div id="historyList"></div>
+</div>
+
+<!-- СТАТИСТИКА -->
+<div class="screen" id="screen-stats">
+  <div class="page-label">Аналитика</div>
+  <h1 class="page-title">Статистика</h1>
+  <p class="page-desc">Общий итог и разбивка по мастям.</p>
+  <div id="statsContent"></div>
+</div>
+
+<!-- ПАНЕЛЬ ДЕЙСТВИЙ -->
+<div class="action-bar" id="actionBar">
+  <div class="selected-label" id="selectedLabel"><strong>—</strong>не выбрано</div>
+  <button class="action-btn ok" id="btnOk" onclick="markActive('ok')" disabled>✅ Зашло</button>
+  <button class="action-btn fail" id="btnFail" onclick="markActive('fail')" disabled>❌ Не зашло</button>
+</div>
+
+<!-- МОДАЛКА -->
+<div class="modal-bg" id="pasteModal">
+  <div class="modal">
+    <h2>Вставить столбик</h2>
+    <textarea id="input" placeholder="20.12
+613 → ♥️
+617 → ♠️
+..."></textarea>
+    <button class="btn" onclick="addFromInput()">Добавить</button>
+    <button class="btn secondary" onclick="closePasteModal()">Отмена</button>
+  </div>
+</div>
+
+<!-- НИЖНЯЯ НАВИГАЦИЯ -->
+<nav class="bottom-nav">
+  <button class="active" data-tab="today" onclick="switchTab('today')">
+    <span class="nav-icon">📋</span><span>Сегодня</span>
+  </button>
+  <button data-tab="history" onclick="switchTab('history')">
+    <span class="nav-icon">📅</span><span>История</span>
+  </button>
+  <button data-tab="stats" onclick="switchTab('stats')">
+    <span class="nav-icon">📊</span><span>Статистика</span>
+  </button>
+</nav>
+
+<script>
+const KEY = 'suit-tracker-v6';
+let state = load();
+let currentTab = 'today';
+let activeId = null;
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + tab).classList.add('active');
+  document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.getElementById('actionBar').style.display = tab === 'today' ? 'flex' : 'none';
+  render();
+}
+
+function openPasteModal() { document.getElementById('pasteModal').classList.add('open'); }
+function closePasteModal() { document.getElementById('pasteModal').classList.remove('open'); }
+
+function parseInput(text) {
+  const result = {}; let cur = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim(); if (!line) continue;
+    if (/^\d{1,2}\.\d{1,2}(\.\d{2,4})?$/.test(line)) { cur = line; if (!result[cur]) result[cur] = []; continue; }
+    const m = line.match(/^(\d+)\s*(?:→|->|=>|-|:)\s*([^\s]+)/);
+    if (m && cur) result[cur].push({ num: +m[1], suit: m[2] });
+  }
+  return result;
+}
+
+function addFromInput() {
+  const text = document.getElementById('input').value;
+  const parsed = parseInput(text);
+  const dates = Object.keys(parsed);
+  if (!dates.length) { alert('Не удалось распознать формат'); return; }
+  for (const date of dates) {
+    if (!state[date]) state[date] = [];
+    const existing = new Set(state[date].map(x => x.num));
+    for (const it of parsed[date]) if (!existing.has(it.num)) state[date].push({ num: it.num, suit: it.suit, status: null });
+  }
+  save(); document.getElementById('input').value = ''; closePasteModal();
+  const latest = Object.keys(state).sort(dateCmpDesc)[0];
+  if (latest) {
+    const firstUnmarked = state[latest].findIndex(i => !i.status);
+    if (firstUnmarked >= 0) activeId = { date: latest, idx: firstUnmarked };
+  }
+  render();
+}
+
+function selectRow(date, idx) {
+  activeId = { date, idx };
+  if (navigator.vibrate) navigator.vibrate(10);
+  render();
+}
+
+function markActive(status) {
+  if (!activeId) return;
+  const { date, idx } = activeId;
+  if (!state[date] || !state[date][idx]) { activeId = null; render(); return; }
+  const item = state[date][idx];
+  item.status = item.status === status ? null : status;
+  if (navigator.vibrate) navigator.vibrate(20);
+  if (item.status) {
+    const next = state[date].findIndex((x, i) => i > idx && !x.status);
+    const firstUnmarked = state[date].findIndex(x => !x.status);
+    if (next >= 0) activeId = { date, idx: next };
+    else if (firstUnmarked >= 0) activeId = { date, idx: firstUnmarked };
+  }
+  save(); render();
+}
+
+function setStatus(date, idx, status) { activeId = { date, idx }; markActive(status); }
+
+function removeItem(date, idx) {
+  state[date].splice(idx, 1);
+  if (!state[date].length) delete state[date];
+  if (activeId && activeId.date === date && activeId.idx >= (state[date]?.length || 0)) activeId = null;
+  save(); render();
+}
+
+function updateActionBar() {
+  const label = document.getElementById('selectedLabel');
+  const btnOk = document.getElementById('btnOk');
+  const btnFail = document.getElementById('btnFail');
+  if (!activeId) {
+    label.innerHTML = '<strong>—</strong>не выбрано';
+    btnOk.disabled = true; btnFail.disabled = true;
+    return;
+  }
+  const it = state[activeId.date]?.[activeId.idx];
+  if (!it) { activeId = null; updateActionBar(); return; }
+  label.innerHTML = `<strong>${it.num}</strong>${it.suit}`;
+  btnOk.disabled = false; btnFail.disabled = false;
+}
+
+function render() {
+  if (currentTab === 'today') renderToday();
+  else if (currentTab === 'history') renderHistory();
+  else renderStats();
+  updateActionBar();
+}
+
+function renderToday() {
+  const dates = Object.keys(state).sort(dateCmpDesc);
+  const todayDate = dates[0];
+
+  if (!todayDate) {
+    document.getElementById('progressVal').textContent = '0%';
+    document.getElementById('progressFill').style.width = '0%';
+    document.getElementById('summaryNote').textContent = 'Нет записей для отметки';
+    document.getElementById('tileOk').textContent = '0';
+    document.getElementById('tileFail').textContent = '0';
+    document.getElementById('tileNone').textContent = '0';
+    document.getElementById('listCount').textContent = '0 записей';
+    document.getElementById('todayList').innerHTML = '<div class="empty">Вставь столбик — нажми «+ Вставить список» сверху</div>';
+    return;
+  }
+
+  const items = state[todayDate];
+  const ok = items.filter(i => i.status === 'ok').length;
+  const fail = items.filter(i => i.status === 'fail').length;
+  const none = items.length - ok - fail;
+  const marked = ok + fail;
+  const pct = marked ? Math.round(ok / marked * 100) : 0;
+
+  document.getElementById('progressVal').textContent = pct + '%';
+  document.getElementById('progressFill').style.width = (items.length ? (marked / items.length * 100) : 0) + '%';
+  document.getElementById('summaryNote').textContent = none > 0
+    ? `Отмечено ${marked} из ${items.length} · осталось ${none}`
+    : `День обработан полностью · успех ${pct}%`;
+  document.getElementById('tileOk').textContent = ok;
+  document.getElementById('tileFail').textContent = fail;
+  document.getElementById('tileNone').textContent = none;
+  document.getElementById('listCount').textContent = items.length + ' записей';
+
+  renderItemsInto('todayList', todayDate, items);
+}
+
+function renderItemsInto(containerId, date, items) {
+  const box = document.getElementById(containerId);
+  box.innerHTML = '';
+  items.forEach((it, idx) => {
+    const isActive = activeId && activeId.date === date && activeId.idx === idx;
+    const el = document.createElement('div');
+    el.className = 'item' + (it.status === 'ok' ? ' ok' : it.status === 'fail' ? ' fail' : '') + (isActive ? ' active' : '');
+    el.innerHTML = `
+      <div class="delete-bg">Удалить</div>
+      <div class="item-inner">
+        <div class="content">
+          <div class="num">${it.num}</div>
+          <div class="suit">${it.suit}</div>
+        </div>
+        <div class="half ok">${it.status === 'ok' ? '✅' : '✓'}</div>
+        <div class="half fail">${it.status === 'fail' ? '❌' : '✕'}</div>
+      </div>`;
+    const content = el.querySelector('.content');
+    const halfOk = el.querySelector('.half.ok');
+    const halfFail = el.querySelector('.half.fail');
+    content.onclick = e => { e.stopPropagation(); selectRow(date, idx); };
+    halfOk.onclick = e => { e.stopPropagation(); setStatus(date, idx, 'ok'); };
+    halfFail.onclick = e => { e.stopPropagation(); setStatus(date, idx, 'fail'); };
+    attachSwipe(el, () => removeItem(date, idx));
+    box.appendChild(el);
+  });
+}
+
+function attachSwipe(el, onDelete) {
+  let startX = 0, startY = 0, moving = false, swiped = false;
+  el.addEventListener('touchstart', e => {
+    startX = e.touches[0].clientX; startY = e.touches[0].clientY; moving = false;
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    if (!moving && Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) moving = true;
+    if (moving && dx < -40) { el.classList.add('swiped'); swiped = true; }
+    else if (moving && dx > 20) { el.classList.remove('swiped'); swiped = false; }
+  }, { passive: true });
+  el.addEventListener('touchend', () => {
+    if (swiped) {
+      setTimeout(() => { if (el.classList.contains('swiped')) { el.classList.remove('swiped'); onDelete(); } }, 1500);
+    }
+  });
+}
+
+function renderHistory() {
+  const box = document.getElementById('historyList');
+  const dates = Object.keys(state).sort(dateCmpDesc);
+  if (!dates.length) {
+    box.innerHTML = '<div class="empty">Пока нет истории</div>';
+    return;
+  }
+  box.innerHTML = '';
+  dates.forEach(date => {
+    const items = state[date];
+    const ok = items.filter(i => i.status === 'ok').length;
+    const fail = items.filter(i => i.status === 'fail').length;
+    const none = items.length - ok - fail;
+    const marked = ok + fail;
+    const pct = marked ? Math.round(ok / marked * 100) : 0;
+    const pctClass = pct >= 60 ? 'high' : pct <= 40 ? 'low' : '';
+    const pctText = marked ? pct + '%' : '—';
+
+    const card = document.createElement('div');
+    card.className = 'day-card';
+    card.innerHTML = `
+      <div class="day-card-top">
+        <div class="date">📅 ${date}</div>
+        <div class="pct-badge ${pctClass}">${pctText} успех</div>
+      </div>
+      <div class="mini-stats">
+        <span class="ok">✅ ${ok}</span>
+        <span class="fail">❌ ${fail}</span>
+        <span>⬜ ${none}</span>
+        <span>всего ${items.length}</span>
+      </div>
+      <div class="day-bar">
+        <div class="seg-ok" style="width:${items.length ? ok/items.length*100 : 0}%"></div>
+        <div class="seg-fail" style="width:${items.length ? fail/items.length*100 : 0}%"></div>
+      </div>
+    `;
+    card.onclick = () => openDay(date);
+    box.appendChild(card);
+  });
+}
+
+function openDay(date) {
+  const items = state[date];
+  activeId = { date, idx: 0 };
+  document.getElementById('screen-history').innerHTML = `
+    <button class="detail-back" onclick="renderHistoryFull()">‹ История</button>
+    <h1 class="page-title">${date}</h1>
+    <div class="tiles" id="histTiles"></div>
+    <div class="list-card">
+      <div class="list-head">
+        <div><h3>Список записей</h3><div class="list-sub">Номера, масти и результаты</div></div>
+        <div class="list-count">${items.length} записей</div>
+      </div>
+      <div class="list" id="dayList"></div>
+    </div>
+  `;
+  const ok = items.filter(i => i.status === 'ok').length;
+  const fail = items.filter(i => i.status === 'fail').length;
+  const none = items.length - ok - fail;
+  document.getElementById('histTiles').innerHTML = `
+    <div class="tile ok"><div class="t-label">✓ Зашло</div><div class="t-val">${ok}</div></div>
+    <div class="tile fail"><div class="t-label">✕ Не зашло</div><div class="t-val">${fail}</div></div>
+    <div class="tile none"><div class="t-label">⬜ Не отмечено</div><div class="t-val">${none}</div></div>
+  `;
+  renderItemsInto('dayList', date, items);
+}
+
+function renderHistoryFull() {
+  document.getElementById('screen-history').innerHTML = `
+    <div class="page-label">Архив</div>
+    <h1 class="page-title">История</h1>
+    <p class="page-desc">Все дни с сохранёнными результатами.</p>
+    <div id="historyList"></div>`;
+  renderHistory();
+}
+
+function renderStats() {
+  const box = document.getElementById('statsContent');
+  let totalOk = 0, totalFail = 0, totalAll = 0;
+  const suits = {};
+  const days = [];
+  for (const date in state) {
+    const items = state[date];
+    const ok = items.filter(i => i.status === 'ok').length;
+    const fail = items.filter(i => i.status === 'fail').length;
+    const none = items.length - ok - fail;
+    totalOk += ok; totalFail += fail; totalAll += items.length;
+    days.push({ date, ok, fail, none, total: items.length, marked: ok + fail });
+    for (const it of items) {
+      if (it.status) {
+        if (!suits[it.suit]) suits[it.suit] = { ok: 0, fail: 0 };
+        suits[it.suit][it.status]++;
+      }
+    }
+  }
+  days.sort((a, b) => dateCmpDesc(a.date, b.date));
+  const suitsArr = Object.entries(suits).sort((a,b) => (b[1].ok + b[1].fail) - (a[1].ok + a[1].fail));
+  const marked = totalOk + totalFail;
+  const pct = marked ? Math.round(totalOk / marked * 100) : 0;
+
+  box.innerHTML = `
+    <div class="stat-card">
+      <h3>Общее за всё время</h3>
+      <div class="big-nums">
+        <div class="big-num"><div class="val ok">${totalOk}</div><div class="lbl">✅ зашло</div></div>
+        <div class="big-num"><div class="val fail">${totalFail}</div><div class="lbl">❌ не зашло</div></div>
+        <div class="big-num"><div class="val">${pct}%</div><div class="lbl">успех</div></div>
+      </div>
+      <div style="text-align:center;font-size:12px;color:var(--muted);margin-top:10px">
+        Всего записей: ${totalAll} · отмечено: ${marked} · не отмечено: ${totalAll - marked}
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <h3>По дням</h3>
+      ${days.length ? days.map(d => {
+        const dp = d.marked ? Math.round(d.ok / d.marked * 100) : 0;
+        const cls = dp >= 60 ? 'high' : dp <= 40 ? 'low' : '';
+        return `<div class="day-row">
+          <div class="d-date">${d.date}</div>
+          <div class="d-cnt ok">✅ ${d.ok}</div>
+          <div class="d-cnt fail">❌ ${d.fail}</div>
+          <div class="d-pct ${cls}">${d.marked ? dp + '%' : '—'}</div>
+        </div>`;
+      }).join('') : '<div class="empty" style="padding:20px">Пока нет данных</div>'}
+    </div>
+
+    <div class="stat-card">
+      <h3>По мастям</h3>
+      ${suitsArr.length ? suitsArr.map(([s, v]) => {
+        const tot = v.ok + v.fail;
+        const p = tot ? Math.round(v.ok / tot * 100) : 0;
+        return `<div class="suit-row">
+          <div class="s">${s}</div>
+          <div class="info">
+            <div style="font-size:12px">✅ ${v.ok} · ❌ ${v.fail}</div>
+            <div class="bar"><div class="bar-fill" style="width:${p}%"></div></div>
+          </div>
+          <div class="pct">${p}%</div>
+        </div>`;
+      }).join('') : '<div class="empty" style="padding:20px">Пока нет отмеченных записей</div>'}
+    </div>`;
+}
+
+function dateCmpDesc(a, b) {
+  const [ad,am] = a.split('.').map(Number), [bd,bm] = b.split('.').map(Number);
+  return (bm - am) || (bd - ad);
+}
+
+render();
+</script>
+</body>
+</html>
